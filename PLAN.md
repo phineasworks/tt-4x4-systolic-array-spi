@@ -10,7 +10,7 @@
 RTL 以陣列大小 `N` 參數化（`frame_ctrl`、`input_stager`、`systolic_array`），頂層設定 `N = 4`。
 K（共用維度）固定等於 N。限制：N 必須是偶數（INT4 一個 byte 裝 2 個 k），且 2N 是 2 的冪次（stager 索引自然回繞）。
 
-`spi_slave`、`pe`、`mac_int8_int4`、`mul5s` 與 2×2 版本完全相同。
+`pe`、`mac_int8_int4`、`mul5s` 與 2×2 版本完全相同；`spi_slave` 只多了 CS 結束判斷的 2 拍延遲（§7）。
 
 ## 2. 規格對照
 
@@ -52,7 +52,7 @@ K（共用維度）固定等於 N。限制：N 必須是偶數（INT4 一個 byt
 
 - 標頭到第一步至少 8 個資料 byte（≥ 256 拍），mode shift chain 只需 16 拍穩定，自然滿足。
 - 放棄判斷仍以 `byte_cnt < n_bytes` 為準，與管線深度無關。
-- 一題 INT8 約：寫入 33 bytes × 32 拍 ≈ 1056 拍，運算收尾約 14 拍，讀取 49 bytes × 64 拍 ≈ 3136 拍。
+- 一題 INT8 約：寫入 33 bytes × 32 拍 ≈ 1056 拍，最後一個 SCLK 上升緣到 `out_valid` 約 14 拍（同步器與邊緣偵測、送進 stager、進入 FLUSH，再清空 7 拍；模擬量測），讀取 49 bytes × 64 拍 ≈ 3136 拍。
 
 ## 6. 實作
 

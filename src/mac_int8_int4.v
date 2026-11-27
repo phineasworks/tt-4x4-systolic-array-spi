@@ -1,4 +1,4 @@
-// mac_int8_int4.v -- precision-scalable multiplier (PLAN.md 4.6)
+// mac_int8_int4.v -- precision-scalable multiplier
 //
 //   a = aH*16 + aL   (aH = a[7:4] signed, aL = a[3:0])
 //   INT8 (mode=0): prod = (aH*bH)<<8 + (aH*bL + aL*bH)<<4 + aL*bL,  aL/bL unsigned

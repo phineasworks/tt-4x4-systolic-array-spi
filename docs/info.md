@@ -57,7 +57,7 @@ Results are valid only while `OUT_VALID` is high: during a job the accumulators 
 
 1. Reset the design, keep CS_N high.
 2. Send a write frame (header `0x00` or `0x01` followed by the data bytes).
-3. Wait until `OUT_VALID` (uo[2]) is high. This takes about 13 clock cycles after the last data byte; a host
+3. Wait until `OUT_VALID` (uo[2]) is high. This takes about 14 clock cycles after the last SCLK rising edge; a host
    that only has the four SPI wires can simply wait 1 µs instead.
 4. Send a read frame (`0x80` followed by 48 dummy bytes) and decode the 16 results.
 

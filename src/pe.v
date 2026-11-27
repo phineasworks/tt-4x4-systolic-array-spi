@@ -1,4 +1,4 @@
-// pe.v -- output-stationary processing element, PIPE = 1 (PLAN.md 4.5)
+// pe.v -- output-stationary processing element, PIPE = 1
 
 `default_nettype none
 
