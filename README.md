@@ -2,15 +2,15 @@
 
 # SPI Precision-Scalable INT8/INT4 4x4 Systolic Array
 
-A [Tiny Tapeout](https://tinytapeout.com) project (sky130, 50 MHz). The 4x4 version of the 2x2 design in
-[phineasworks/tt-systolic-array](https://github.com/phineasworks/tt-systolic-array); the RTL is parameterized by the array size `N` (top module sets `N = 4`).
+A [Tiny Tapeout](https://tinytapeout.com) project (sky130, 50 MHz). Extended from an earlier 2x2 design;
+the RTL is parameterized by the array size `N` (top module sets `N = 4`).
 
 A 4x4 output-stationary systolic array that computes one 4x4 matrix product per job, `C = A x B`, in INT8 or
 INT4 precision. Each processing element is built from four 5x5 signed multipliers shared between the two modes.
 The host loads a job and reads the 18-bit results back over SPI (Mode 0).
 
 - **Usage, SPI protocol and pinout:** [docs/info.md](docs/info.md)
-- **Differences from the 2x2 design** (in Traditional Chinese): [PLAN.md](PLAN.md)
+- **Design notes** (in Traditional Chinese: differences from the 2x2 design, the end-of-frame margin fix): [PLAN.md](PLAN.md)
 
 ## Repository layout
 

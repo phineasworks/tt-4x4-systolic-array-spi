@@ -1,7 +1,7 @@
 # PLAN.md — 4×4 版本：與 2×2 設計的差異
 
-本設計沿用 2×2 版本 [phineasworks/tt-systolic-array](https://github.com/phineasworks/tt-systolic-array) 的 [PLAN.md](https://github.com/phineasworks/tt-systolic-array/blob/main/PLAN.md) 的架構（SPI 協定、狀態機、精度可切換乘法器、放棄判斷、MISO 高阻抗等），
-只把陣列大小改成 4×4。以下只列出不同之處；未提到的部分與 2×2 版本相同。
+本設計由作者先前的 2×2 版本擴充而來，沿用其架構（SPI 協定、狀態機、精度可切換乘法器、放棄判斷、MISO 高阻抗等），
+把陣列大小改成 4×4。以下記錄與 2×2 版本不同之處；SPI 協定、時序與使用方式見 [docs/info.md](docs/info.md)。
 
 ---
 
