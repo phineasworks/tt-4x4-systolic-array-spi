@@ -171,8 +171,8 @@ async def run_job(dut, spi, A, B, int4, tag=""):
 # ---------------------------------------------------------------- tests
 @cocotb.test()
 async def test_read_after_reset(dut):
-    """Runs first: reading before any job returns all zeros (accumulators are reset), and no X reaches
-    MISO even though the datapath registers have no reset. Then a first job is exact."""
+    """Runs first, so it sees the true power-up state: reading before any job returns all zeros (every
+    register, accumulators included, has a reset) and no X reaches MISO. Then a first job is exact."""
     spi = await setup(dut)
     rx = await read_results(spi)  # int() on MISO would raise if it were X
     assert rx[1:] == [0] * NRES, f"results after reset: {rx[1:]}"
