@@ -105,4 +105,4 @@ Status outputs: `BUSY` (uo[1]) is high while a job is being loaded or computed; 
 
 ## External hardware
 
-Any SPI host, for example the RP2040 on the Tiny Tapeout demo board.
+Any SPI host, for example the RP2350 on the Tiny Tapeout demo board (RP2040 on older boards).
