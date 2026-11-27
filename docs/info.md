@@ -46,19 +46,27 @@ A[0][t] A[1][t] A[2][t] A[3][t]  B[t][0] B[t][1] B[t][2] B[t][3]
 {A[0][2s+1],A[0][2s]} ... {A[3][2s+1],A[3][2s]}  {B[2s+1][0],B[2s][0]} ... {B[2s+1][3],B[2s][3]}
 ```
 
-The job starts computing as soon as all data bytes have arrived; extra bytes are ignored. If CS_N goes high
-before all data bytes have arrived, the job is dropped and `OUT_VALID` stays low.
+The array advances one step each time the 8 bytes of a step have arrived; after the last step it is flushed
+for 7 more steps and `OUT_VALID` goes high. Extra bytes are ignored. If CS_N goes high before all data bytes
+have arrived, the job is dropped and `OUT_VALID` stays low.
+
+A write header received while the chip is idle starts a new job at once: it clears `OUT_VALID` and the previous
+results, even if the new job is later dropped. `OUT_VALID` is cleared only this way; reading does not clear it.
+A write header received while `BUSY` is high is ignored with the rest of its frame (with the timing below this
+cannot happen, because a job finishes before the next header can be received).
 
 **Read** (1 + 48 bytes). Results C00, C01, ..., C33 in row-major order, each sign-extended to 24 bits,
 least significant byte first. Reading does not change any state; bytes past the 48th return 0.
-Results are valid only while `OUT_VALID` is high: during a job the accumulators hold partial sums.
+Results are valid only while `OUT_VALID` is high: during a job the accumulators hold partial sums. After reset
+all results read as 0.
 
 ## How to test
 
 1. Reset the design, keep CS_N high.
 2. Send a write frame (header `0x00` or `0x01` followed by the data bytes).
-3. Wait until `OUT_VALID` (uo[2]) is high. This takes about 14 clock cycles after the last SCLK rising edge; a host
-   that only has the four SPI wires can simply wait 1 µs instead.
+3. Wait until `OUT_VALID` (uo[2]) is high. This takes about 13 clock cycles after the last SCLK rising edge. A host
+   that only has the four SPI wires can start the read frame right away: the read header alone takes at least
+   64 clock cycles, so the results are ready before the first result byte is sent.
 4. Send a read frame (`0x80` followed by 48 dummy bytes) and decode the 16 results.
 
 SPI timing requirements (f_clk = 50 MHz, one clock cycle = 20 ns). SCLK, MOSI and CS_N are each
@@ -75,6 +83,9 @@ synchronized to the system clock with two flip-flops, so every SCLK level must b
   at the host; at f_clk / 10 MISO is stable for 100 ns at the pins.
 - Change MOSI only while SCLK is low: it is synchronized like SCLK, so it must be stable from more than one
   clock cycle before to more than one clock cycle after each rising edge.
+- Pull CS_N low at least 2 clock cycles (40 ns) before the first SCLK rising edge (half an SCLK period is
+  recommended). CS_N and SCLK are synchronized separately, and a rising edge seen before CS_N is ignored, which
+  would shift every bit of the frame.
 - Keep CS_N low for at least half an SCLK period after the last falling edge of SCLK (recommended). The chip
   also tolerates CS_N rising right at the last falling edge: the end of a frame is checked 2 clock cycles after
   CS_N is synchronized, so the last byte is always counted first, even if CS_N is sampled a cycle earlier

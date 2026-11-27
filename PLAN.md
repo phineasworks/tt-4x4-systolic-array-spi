@@ -52,16 +52,26 @@ K（共用維度）固定等於 N。限制：N 必須是偶數（INT4 一個 byt
 
 - 標頭到第一步至少 8 個資料 byte（≥ 256 拍），mode shift chain 只需 16 拍穩定，自然滿足。
 - 放棄判斷仍以 `byte_cnt < n_bytes` 為準，與管線深度無關。
-- 一題 INT8 約：寫入 33 bytes × 32 拍 ≈ 1056 拍，最後一個 SCLK 上升緣到 `out_valid` 約 14 拍（同步器與邊緣偵測、送進 stager、進入 FLUSH，再清空 7 拍；模擬量測），讀取 49 bytes × 64 拍 ≈ 3136 拍。
+- 一題 INT8 約：寫入 33 bytes × 32 拍 ≈ 1056 拍，最後一個 SCLK 上升緣到 `out_valid` 約 13 拍（同步器與邊緣偵測、送進 stager、進入 FLUSH，再清空 7 拍；模擬量測），讀取 49 bytes × 64 拍 ≈ 3136 拍。
 
 ## 6. 實作
 
-- 頂層 `tiles: "6x2"`（Yosys 合成面積 90,842 µm²，約為 2×2 的 3.8 倍）。
+- 頂層 `tiles: "6x2"`。送件版本的 Yosys 合成面積 141,125 µm²（`synthesis-stats.txt`），佈局後標準元件面積
+  162,915 µm²，使用率 72%。
 - **清空訊號改成 shift chain**（與 2×2 版本的差異）：第一次硬化（6×2，使用率 71.4%）在最慢 corner
   setup slack −3.74 ns，324 條違規路徑的起點全部是 `arr_clr`：單一暫存器要清空 16 個 PE 約 800 個正反器，
   經過十幾級扇出 buffer 才到達。清空不趕時間（第一步資料在標頭後 ≥ 256 拍才到），所以 `systolic_array`
   把 `clr` 串成 16 級 shift chain `cl[k]`，PE k 在標頭後第 k+1 拍清空，每級只驅動一個 PE（約 50 個正反器）。
-  skew 暫存器與 stager 負載小，仍直接使用 `arr_clr`。`step_en` 與資料路徑沒有違規，維持不變。
+  skew 暫存器與 stager 負載小，仍直接使用 `arr_clr`。`step_en` 與資料路徑沒有時序違規，維持不變。
+- **送件版本的時序與電氣違規**（佈局後 STA，9 個 corner）：setup 與 hold 沒有違規，最差 setup slack +1.07 ns
+  （ss、100°C、1.60 V；tt 為 +10.7 ns），最差 hold slack +0.08 ns（ff、−40°C、1.95 V）；DRC、LVS、antenna 皆為 0。
+  但最慢 corner 有 4,222 個 max slew、32 個 max cap、82 個 max fanout 違規（tt 為 620 個 slew）。最差的兩個網路是
+  `step_en`（陣列前進一步的致能，slew 2.5 ns）與同步後的 reset `rst_s`（1.7 ns），專案限制是 0.75 ns：兩者都驅動約
+  1,000 個正反器，扇出 buffer 被選成最弱的 `clkdlybuf4s25_1`，與 `arr_clr` 的問題同一個原因。
+  **這一版接受這些違規**：STA 已把慢轉態算進延遲，9 個 corner 都通過；不確定性只在最慢 corner（轉態超出元件特性化
+  範圍，延遲是外插的），而常溫的 setup 餘裕有 +10.7 ns；TT 板上的系統時脈由主機提供，必要時可以降頻（SPI 的速度
+  限制隨之放寬）。`step_en` 不能像 `clr` 那樣改成 shift chain，因為所有 PE 必須在同一拍前進；下一版應把
+  `step_en` 與 reset 同步器按列複製（每份只驅動一列 PE），從源頭降低扇出。
 
 ## 7. CS 結束判斷的裕度（A1）
 
