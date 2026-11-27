@@ -51,19 +51,22 @@ before all data bytes have arrived, the job is dropped and `OUT_VALID` stays low
 
 **Read** (1 + 48 bytes). Results C00, C01, ..., C33 in row-major order, each sign-extended to 24 bits,
 least significant byte first. Reading does not change any state; bytes past the 48th return 0.
+Results are valid only while `OUT_VALID` is high: during a job the accumulators hold partial sums.
 
 ## How to test
 
 1. Reset the design, keep CS_N high.
 2. Send a write frame (header `0x00` or `0x01` followed by the data bytes).
-3. Wait until `OUT_VALID` (uo[2]) is high. This takes only a few clock cycles after the last data byte.
+3. Wait until `OUT_VALID` (uo[2]) is high. This takes about 13 clock cycles after the last data byte; a host
+   that only has the four SPI wires can simply wait 1 µs instead.
 4. Send a read frame (`0x80` followed by 48 dummy bytes) and decode the 16 results.
 
 SPI timing requirements (f_clk = 50 MHz, one clock cycle = 20 ns). SCLK, MOSI and CS_N are each
-synchronized to the system clock with two flip-flops, so every SCLK level must be seen by at least one sample:
+synchronized to the system clock with two flip-flops, so every SCLK level must be seen by at least one sample. At the pins of the design:
 
-- **Write frames: SCLK <= f_clk / 4** (12.5 MHz; every SCLK level longer than 2 clock cycles).
-- **Read frames: SCLK <= f_clk / 8** (6.25 MHz; every level longer than 4 clock cycles). MISO changes 2 to 5
+- **Write frames: SCLK <= f_clk / 4** (12.5 MHz; every SCLK level at least 2 clock cycles: each level is
+  then sampled at least twice, and one sample is enough).
+- **Read frames: SCLK <= f_clk / 8** (6.25 MHz; every level at least 4 clock cycles). MISO changes 2 to 5
   clock cycles after an SCLK rising edge, so at f_clk / 8 it is stable for at least 3 cycles (60 ns) before the
   next rising edge at the design's pins. MISO is only valid at read speed: do not use the bytes returned
   during a write frame.

@@ -1,4 +1,4 @@
-// spi_slave.v -- SPI Mode 0 slave, oversampled in the clk domain (PLAN.md 4.1)
+// spi_slave.v -- SPI Mode 0 slave, oversampled in the clk domain
 //
 // - SCLK / MOSI / CS_n pass through 2-FF synchronizers; one more FF gives edge history.
 // - frame_end (CS_n 0 -> 1) is reported 2 cycles after the synchronized CS_n edge. SCLK and CS_n
