@@ -9,7 +9,7 @@ import random
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, RisingEdge, Timer
+from cocotb.triggers import ClockCycles, ReadOnly, RisingEdge, Timer
 
 N = 4  # array size and K
 CLK_PS = 20_000
@@ -35,7 +35,11 @@ class Spi:
         return int(self.dut.uio_out.value) & 1
 
     async def frame(self, tx, hp, tcsh=None):
-        """tcsh: delay from the last SCLK falling edge to CS_n rising (default: half period)."""
+        """tcsh: delay from the last SCLK falling edge to CS_n rising (default: half period).
+        A negative tcsh raises CS_n before the last falling edge (|tcsh| < hp): outside the spec,
+        it emulates CS_n being synchronized earlier than SCLK."""
+        tcsh = hp if tcsh is None else tcsh
+        nbits, n = 8 * len(tx), 0
         rx = []
         self.cs_n = 0
         self._drive()
@@ -49,11 +53,17 @@ class Spi:
                 self.sclk = 1
                 self._drive()
                 r = (r << 1) | self._miso()  # Mode 0: sample on the rising edge
-                await Timer(hp, unit="ps")
+                n += 1
+                if n == nbits and tcsh < 0:
+                    await Timer(hp + tcsh, unit="ps")
+                    self.cs_n = 1
+                    self._drive()
+                    await Timer(-tcsh, unit="ps")
+                else:
+                    await Timer(hp, unit="ps")
                 self.sclk = 0
                 self._drive()
             rx.append(r)
-        tcsh = hp if tcsh is None else tcsh
         if tcsh > 0:
             await Timer(tcsh, unit="ps")  # t_CSH
         self.cs_n = 1
@@ -106,6 +116,7 @@ async def miso_hiz_monitor(dut):
     """MISO (uio[0]) must be released whenever CS_n is high."""
     while True:
         await RisingEdge(dut.clk)
+        await ReadOnly()  # inputs written in this time step have settled
         cs_n = (int(dut.ui_in.value) >> 2) & 1
         if cs_n:
             assert int(dut.uio_oe.value) & 1 == 0, "MISO driven while CS_n high"
@@ -278,3 +289,36 @@ async def test_fast_cs_release(dut):
         await ClockCycles(dut.clk, 10)
         st = status(dut)
         assert st == {"busy": 0, "out_valid": 0, "state": 0}, f"short job #{i}: {st}"
+
+
+@cocotb.test()
+async def test_cs_release_margin(dut):
+    """Margin of the end-of-frame decision (frame_end is reported 2 cycles after the CS_n edge).
+    - t_CSH = 0 at the write speed limit, many SCLK/clk phases: complete jobs finish; jobs one byte
+      short and header-only frames are dropped and do not stay in LOAD.
+    - CS_n raised one Tclk BEFORE the last SCLK falling edge (outside the spec; emulates CS_n being
+      synchronized one cycle earlier than SCLK): complete jobs must still finish. Without the 2-cycle
+      delay this case drops the job."""
+    spi = await setup(dut)
+    for i in range(24):
+        int4 = bool(i & 1)
+        A, B = rand_mat(int4), rand_mat(int4)
+        C = ref_mm(A, B)
+        tx = write_frame(A, B, int4)
+        await Timer(random.randrange(100, CLK_PS, 100), unit="ps")
+        await spi.frame(tx, HP_WR, tcsh=0)
+        await wait_out_valid(dut)
+        assert decode(await read_results(spi)) == C, f"boundary #{i}"
+        for cut, what in ((len(tx) - 1, "one byte short"), (1, "header only")):
+            await Timer(random.randrange(100, CLK_PS, 100), unit="ps")
+            await spi.frame(tx[:cut], HP_WR, tcsh=0)
+            await ClockCycles(dut.clk, 16)
+            st = status(dut)
+            assert st == {"busy": 0, "out_valid": 0, "state": 0}, f"#{i} {what}: {st}"
+    for i in range(24):
+        int4 = bool(i & 1)
+        A, B = rand_mat(int4), rand_mat(int4)
+        await Timer(random.randrange(100, CLK_PS, 100), unit="ps")
+        await spi.frame(write_frame(A, B, int4), HP_WR, tcsh=-CLK_PS)
+        await wait_out_valid(dut)
+        assert decode(await read_results(spi)) == ref_mm(A, B), f"early CS #{i}"

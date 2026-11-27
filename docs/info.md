@@ -59,10 +59,30 @@ least significant byte first. Reading does not change any state; bytes past the 
 3. Wait until `OUT_VALID` (uo[2]) is high. This takes only a few clock cycles after the last data byte.
 4. Send a read frame (`0x80` followed by 48 dummy bytes) and decode the 16 results.
 
-SPI timing requirements (f_clk = 50 MHz):
+SPI timing requirements (f_clk = 50 MHz, one clock cycle = 20 ns). SCLK, MOSI and CS_N are each
+synchronized to the system clock with two flip-flops, so every SCLK level must be seen by at least one sample:
 
-- SCLK <= f_clk / 4 for write frames and <= f_clk / 8 for read frames (6.25 MHz at 50 MHz).
-- Keep CS_N low for at least half an SCLK period after the last falling edge of SCLK.
+- **Write frames: SCLK <= f_clk / 4** (12.5 MHz; every SCLK level longer than 2 clock cycles).
+- **Read frames: SCLK <= f_clk / 8** (6.25 MHz; every level longer than 4 clock cycles). MISO changes 2 to 5
+  clock cycles after an SCLK rising edge, so at f_clk / 8 it is stable for at least 3 cycles (60 ns) before the
+  next rising edge at the design's pins. MISO is only valid at read speed: do not use the bytes returned
+  during a write frame.
+- **On a real board, read with SCLK <= f_clk / 10** (5 MHz). The Tiny Tapeout I/O pads and mux, the board and
+  the host's input synchronizer add an estimated 25 to 50 ns from the host's SCLK edge to MISO arriving back
+  at the host; at f_clk / 10 MISO is stable for 100 ns at the pins.
+- Change MOSI only while SCLK is low: it is synchronized like SCLK, so it must be stable from more than one
+  clock cycle before to more than one clock cycle after each rising edge.
+- Keep CS_N low for at least half an SCLK period after the last falling edge of SCLK (recommended). The chip
+  also tolerates CS_N rising right at the last falling edge: the end of a frame is checked 2 clock cycles after
+  CS_N is synchronized, so the last byte is always counted first, even if CS_N is sampled a cycle earlier
+  than SCLK.
+- Keep CS_N high for at least 4 clock cycles between frames.
+- **SCLK must be clean.** There is no glitch filter: ringing that crosses the input threshold and is sampled
+  can be taken as an extra SCLK edge, which shifts every following bit. Keep the wiring short, or add a series
+  resistor at the host.
+- **Never clock SPI faster than these limits.** Bits can then be lost; a read header `0x80` that loses its first
+  bit becomes the write header `0x00` or `0x01`, and the dummy bytes are then taken as a new job that replaces
+  the results.
 - MISO is on uio[0] and is high-impedance while CS_N is high, so the SPI bus can be shared with other devices;
   a weak pull resistor on MISO is recommended. uo[0] is an always-driven copy of MISO for debugging only.
 

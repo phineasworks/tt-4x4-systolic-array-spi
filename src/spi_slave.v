@@ -1,6 +1,10 @@
 // spi_slave.v -- SPI Mode 0 slave, oversampled in the clk domain (PLAN.md 4.1)
 //
 // - SCLK / MOSI / CS_n pass through 2-FF synchronizers; one more FF gives edge history.
+// - frame_end (CS_n 0 -> 1) is reported 2 cycles after the synchronized CS_n edge. SCLK and CS_n
+//   are synchronized separately, so either can be seen one cycle early or late; without the delay
+//   a frame ended right at the last SCLK edge could be checked before its last byte is counted
+//   (a complete job dropped, or a header-only frame left in LOAD). The delay gives 2 cycles of margin.
 // - Only the SCLK rising edge is used: MOSI is sampled, then the next MISO bit is shifted out.
 // - At a byte boundary tx_shift is loaded from tx_byte one cycle after rx_valid (tx_ld),
 //   so frame_ctrl has one cycle to update tx_byte from the byte just received.
@@ -32,24 +36,26 @@ module spi_slave #(
     // ---------------- synchronizers + edge history ----------------
     reg sclk_m, sclk_s, sclk_d;
     reg mosi_m, mosi_s;
-    reg cs_m,   cs_s,   cs_d;
+    reg cs_m,   cs_s,   cs_d,   cs_d1, cs_d2;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             sclk_m <= 1'b0; sclk_s <= 1'b0; sclk_d <= 1'b0;
             mosi_m <= 1'b0; mosi_s <= 1'b0;
             cs_m   <= 1'b1; cs_s   <= 1'b1; cs_d   <= 1'b1;   // CS deselected at reset
+            cs_d1  <= 1'b1; cs_d2  <= 1'b1;
         end else begin
             sclk_m <= sclk;   sclk_s <= sclk_m;   sclk_d <= sclk_s;
             mosi_m <= mosi;   mosi_s <= mosi_m;
             cs_m   <= cs_n;   cs_s   <= cs_m;     cs_d   <= cs_s;
+            cs_d1  <= cs_d;   cs_d2  <= cs_d1;
         end
     end
 
     wire rise = sclk_s & ~sclk_d;
 
     assign cs_active = ~cs_s;
-    assign frame_end =  cs_s & ~cs_d;        // CS 0 -> 1
+    assign frame_end =  cs_d1 & ~cs_d2;      // CS 0 -> 1, reported 2 cycles late (margin)
 
     // ---------------- shift registers ----------------
     reg [2:0] bit_cnt;
